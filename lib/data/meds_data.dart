@@ -570,9 +570,19 @@ class MedsActions {
       records.add((item.itemId, parsed.$2, json));
     }
     final space = await _spaces.create(myName: myName);
+    // Doses logged without an account name the device as their author:
+    // in the space they are this account's.
+    final me = myUserId;
     for (final (_, id, json) in records) {
-      await _spaces.save(space.id, id, json);
+      final by = json['by'];
+      await _spaces.save(space.id, id, {
+        ...json,
+        if (by == ztLocalOwnerId && me.isNotEmpty) 'by': me,
+      });
     }
+    // Shown in a ZT Family circle under the old id: those doses leave the
+    // hub, and the next sync shows them under the new one.
+    await _leaveCircle(c.spaceId);
     for (final (itemId, _, _) in records) {
       await _own.delete(itemId);
     }
@@ -593,21 +603,7 @@ class MedsActions {
   /// Deletes the child and every record about them, for every caregiver.
   Future<void> deleteChild(String spaceId) async {
     // Shown in a ZT Family circle: its doses leave the hub first.
-    final family = ref.read(familyProvider).value;
-    final circle = family?.child(spaceId)?.child.familyCircle;
-    if (circle != null) {
-      try {
-        await FamilyCircleDoses.removePerson(
-          ref.read(ztFamilySpacesProvider.notifier),
-          ref.read(ztFamilySpacesProvider),
-          circle,
-          spaceId,
-        );
-      } on Object {
-        // Offline or not in the circle any more: the copies go once they
-        // are past (FamilyCircleDoses.stale).
-      }
-    }
+    await _leaveCircle(spaceId);
     if (isDeviceChild(spaceId)) {
       final store = await ref.read(ztLocalStoreProvider.future);
       for (final item in await store.all()) {
@@ -620,6 +616,25 @@ class MedsActions {
       await _spaces.deleteSpace(spaceId);
     }
     _changed();
+  }
+
+  /// Removes the child's dose summaries from the ZT Family circle they
+  /// are shown in, if any.
+  Future<void> _leaveCircle(String spaceId) async {
+    final family = ref.read(familyProvider).value;
+    final circle = family?.child(spaceId)?.child.familyCircle;
+    if (circle == null) return;
+    try {
+      await FamilyCircleDoses.removePerson(
+        ref.read(ztFamilySpacesProvider.notifier),
+        ref.read(ztFamilySpacesProvider),
+        circle,
+        spaceId,
+      );
+    } on Object {
+      // Offline or not in the circle any more: the copies go once they
+      // are past (FamilyCircleDoses.stale).
+    }
   }
 
   Future<void> leaveChild(String spaceId) async {

@@ -144,6 +144,17 @@ void main() {
       const Child(name: 'Noa', timeZone: 'Asia/Jerusalem').toJson(),
     );
     await sync.save(DeviceChildren.itemId(childId, _amox.id), _amox.toJson());
+    // A dose given before there was an account.
+    await sync.save(
+      DeviceChildren.itemId(childId, 'log-1'),
+      DoseLog(
+        id: 'log-1',
+        treatmentId: 't-1',
+        action: DoseAction.given,
+        at: DateTime.utc(2026, 12, 1, 8),
+        byUserId: ztLocalOwnerId,
+      ).toJson(),
+    );
 
     // On screen, as in the app.
     container.listen(familyProvider, (_, _) {});
@@ -151,6 +162,9 @@ void main() {
     final noa = family.child(childId)!;
     expect(noa.onDevice, isTrue);
 
+    // The spaces are open, as in the app.
+    container.listen(ztSpacesProvider, (_, _) {});
+    await container.read(ztSharedSpacesProvider.future);
     final spaceId = await actions.shareChild(noa, myName: 'Mum');
     expect(isDeviceChild(spaceId), isFalse);
     expect(server.hasSpace(spaceId), isTrue);
@@ -165,6 +179,8 @@ void main() {
     expect(shared.onDevice, isFalse);
     expect(shared.child.name, 'Noa');
     expect(shared.medications.single.name, 'Amoxicillin');
+    // Given by this account now, not by "the device".
+    expect(shared.logs.single.byUserId, mum);
     expect(family.child(childId), isNull);
   });
 }

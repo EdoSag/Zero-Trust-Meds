@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -189,7 +190,14 @@ class ChildPage extends ConsumerWidget {
       }
     }
     if (!context.mounted) return;
-    await Navigator.of(context).push(
+    final navigator = Navigator.of(context);
+    if (spaceId != c.spaceId) {
+      // The child now lives in the new space: this page follows them there.
+      unawaited(navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => ChildPage(spaceId: spaceId)),
+      ));
+    }
+    await navigator.push(
       MaterialPageRoute<void>(builder: (_) => InvitePage(spaceId: spaceId)),
     );
   }
