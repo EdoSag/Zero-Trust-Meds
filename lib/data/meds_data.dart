@@ -21,10 +21,24 @@ class MedsRevision extends Notifier<int> {
   void bump() => state++;
 }
 
+/// The id a child kept on this device only gets in place of a space id
+/// (see [DeviceChildren]).
+const deviceChildPrefix = 'device-';
+
+/// Whether [spaceId] names a child kept on this device only (in the app's
+/// own vault) rather than in a shared space.
+bool isDeviceChild(String spaceId) => spaceId.startsWith(deviceChildPrefix);
+
 /// One child: their shared space, profile, treatments and dose records.
+///
+/// Without an account (or before a caregiver is invited) a child has no
+/// shared space: their records are kept in the app's own vault, on this
+/// device only, and [entry] is null.
 class ChildData {
   ChildData({
-    required this.entry,
+    this.entry,
+    String? spaceId,
+    this.ownerName = '',
     required this.child,
     required this.medications,
     required this.treatments,
@@ -32,9 +46,15 @@ class ChildData {
     required this.zone,
     this.stocks = const [],
     this.medicalId = const MedicalId(),
-  });
+  }) : _spaceId = spaceId ?? entry!.info.id;
 
-  final SpaceEntry entry;
+  /// The child's shared space; null for a child kept on this device only.
+  final SpaceEntry? entry;
+
+  /// The name of this account (or of the person using the app without
+  /// one), for a child kept on this device only, where every record is
+  /// theirs.
+  final String ownerName;
   final Child child;
 
   /// Medicines saved in this child's space.
@@ -50,14 +70,19 @@ class ChildData {
   /// Allergies, conditions, blood type and emergency contacts.
   final MedicalId medicalId;
 
-  String get spaceId => entry.info.id;
-  SharedSpace get space => entry.space!;
-  bool get isAdmin => space.isAdmin;
-  List<SpaceMember> get caregivers => space.members;
+  final String _spaceId;
+  String get spaceId => _spaceId;
+
+  /// Kept in the app's own vault, not in a shared space.
+  bool get onDevice => entry == null;
+  SharedSpace get space => entry!.space!;
+  bool get isAdmin => onDevice || space.isAdmin;
+  List<SpaceMember> get caregivers => onDevice ? const [] : space.members;
   Duration get missedAfter => Duration(minutes: child.missedAfterMinutes);
 
   /// Who logged a dose, by the name they gave when joining.
   String nameOf(String userId) {
+    if (onDevice) return ownerName.isEmpty ? '?' : ownerName;
     final m = space.roster[userId];
     return m == null || m.name.isEmpty ? '?' : m.name;
   }
@@ -294,13 +319,25 @@ tz.Location zoneOf(String name) {
 Future<ChildData?> readChild(SpaceEntry e) async {
   final space = e.space;
   if (space == null) return null;
+  return childFromItems(await space.store.all(), entry: e);
+}
+
+/// Reads one child's records into a [ChildData]; null when there is no
+/// child profile among them. [entry] is the child's shared space, or null
+/// for a child kept on this device only (then [spaceId] names them).
+ChildData? childFromItems(
+  Iterable<LocalItem> items, {
+  SpaceEntry? entry,
+  String? spaceId,
+  String ownerName = '',
+}) {
   Child? child;
   final meds = <Medication>[];
   final treatments = <Treatment>[];
   final logs = <DoseLog>[];
   final stocks = <MedStock>[];
   var medicalId = const MedicalId();
-  for (final item in await space.store.all()) {
+  for (final item in items) {
     final j = item.json;
     if (item.deleted || j == null) continue;
     try {
@@ -324,7 +361,9 @@ Future<ChildData?> readChild(SpaceEntry e) async {
   }
   if (child == null) return null;
   return ChildData(
-    entry: e,
+    entry: entry,
+    spaceId: spaceId,
+    ownerName: ownerName,
     child: child,
     medications: meds,
     treatments: treatments,
@@ -338,8 +377,20 @@ Future<ChildData?> readChild(SpaceEntry e) async {
 final familyProvider = FutureProvider<FamilyData>((ref) async {
   ref.watch(medsRevisionProvider);
   final spaces = ref.watch(ztSpacesProvider);
+  final local = ref.watch(ztLocalVaultOpenProvider);
   final children = <ChildData>[];
   final pending = <PendingChild>[];
+  // Children kept on this device only, in the app's own vault: every
+  // child without an account, and those brought into an account until a
+  // caregiver is invited.
+  if (ref.watch(vaultControllerProvider) is VaultUnlocked) {
+    ref.watch(ztSyncControllerProvider);
+    final store = await ref.watch(ztLocalStoreProvider.future);
+    final me = MeProfile.fromJson((await store.get(MeProfile.itemId))?.json);
+    children.addAll(
+      DeviceChildren.read(await store.all(), ownerName: me.name),
+    );
+  }
   for (final e in spaces.entries) {
     if (e.space == null) {
       pending.add(PendingChild(e));
@@ -359,11 +410,62 @@ final familyProvider = FutureProvider<FamilyData>((ref) async {
   return FamilyData(
     children: children,
     pending: pending,
-    ready: spaces.ready,
-    loading: spaces.loading,
-    error: spaces.error,
+    // Without an account children are added on this device, no spaces
+    // needed.
+    ready: spaces.ready || local,
+    loading: !local && spaces.loading,
+    error: local ? null : spaces.error,
   );
 });
+
+/// Children kept in the app's own vault rather than a shared space: each
+/// record of such a child is an item `child/<id>/<record id>`, where `<id>`
+/// starts with [deviceChildPrefix].
+abstract final class DeviceChildren {
+  static const _prefix = 'child/';
+
+  /// The item id of [recordId] of device child [spaceId].
+  static String itemId(String spaceId, String recordId) =>
+      '$_prefix$spaceId/$recordId';
+
+  /// The device child an item belongs to, and its record id; null for any
+  /// other item.
+  static (String, String)? parse(String itemId) {
+    if (!itemId.startsWith('$_prefix$deviceChildPrefix')) return null;
+    final rest = itemId.substring(_prefix.length);
+    final slash = rest.indexOf('/');
+    if (slash < 1 || slash == rest.length - 1) return null;
+    return (rest.substring(0, slash), rest.substring(slash + 1));
+  }
+
+  /// Every device child among the app's own [items].
+  static List<ChildData> read(
+    Iterable<LocalItem> items, {
+    String ownerName = '',
+  }) {
+    final bySpace = <String, List<LocalItem>>{};
+    for (final item in items) {
+      final parsed = parse(item.itemId);
+      if (parsed == null) continue;
+      final (spaceId, recordId) = parsed;
+      // Read back under the record's own id, as in a shared space.
+      bySpace
+          .putIfAbsent(spaceId, () => [])
+          .add(
+            LocalItem(
+              itemId: recordId,
+              updatedAt: item.updatedAt,
+              json: item.json,
+              deleted: item.deleted,
+            ),
+          );
+    }
+    return [
+      for (final e in bySpace.entries)
+        ?childFromItems(e.value, spaceId: e.key, ownerName: ownerName),
+    ];
+  }
+}
 
 /// What this account says about itself: the name other caregivers see, and
 /// that it read the "not medical advice" notice. Kept encrypted in the
@@ -402,7 +504,29 @@ class MedsActions {
   final Ref ref;
 
   SpacesController get _spaces => ref.read(ztSpacesProvider.notifier);
-  String get myUserId => ref.read(accountServiceProvider).currentUserId ?? '';
+
+  /// The account, or this device's own vault without one.
+  String get myUserId => ref.read(ztVaultOwnerProvider) ?? '';
+
+  SyncController get _own => ref.read(ztSyncControllerProvider.notifier);
+
+  /// Saves a record of a child: in their shared space, or in the app's own
+  /// vault for a child kept on this device only.
+  Future<void> _save(String spaceId, String id, Map<String, Object?> json) =>
+      isDeviceChild(spaceId)
+      ? _own.save(DeviceChildren.itemId(spaceId, id), json)
+      : _spaces.save(spaceId, id, json);
+
+  Future<void> _delete(String spaceId, String id) => isDeviceChild(spaceId)
+      ? _own.delete(DeviceChildren.itemId(spaceId, id))
+      : _spaces.delete(spaceId, id);
+
+  /// Sends a caregiver's record at once (nothing to send for a child kept
+  /// on this device only; the app's own sync takes those).
+  void _syncNow(String spaceId) {
+    if (isDeviceChild(spaceId)) return;
+    unawaited(_spaces.syncNow(spaceId).catchError((Object _) {}));
+  }
 
   void _changed() => ref.read(medsRevisionProvider.notifier).bump();
 
@@ -414,20 +538,55 @@ class MedsActions {
   }
 
   /// A new child gets a new space, with this account as its admin.
+  ///
+  /// Without an account the child is kept on this device only, in the
+  /// app's own vault; inviting a caregiver later gives them a space
+  /// ([shareChild]).
   Future<String> addChild(Child child, {required String myName}) async {
+    final String spaceId;
+    if (ref.read(ztLocalVaultOpenProvider)) {
+      spaceId = '$deviceChildPrefix${newUuid()}';
+    } else {
+      spaceId = (await _spaces.create(myName: myName)).id;
+    }
+    await _save(spaceId, Child.itemId, child.toJson());
+    _changed();
+    return spaceId;
+  }
+
+  /// Moves a child kept on this device only (from before an account) into
+  /// a new shared space, so caregivers can be invited. Returns the space's
+  /// id. Every record keeps its id; the copies in the app's own vault go
+  /// once all are in the space.
+  Future<String> shareChild(ChildData c, {required String myName}) async {
+    if (!c.onDevice) return c.spaceId;
+    final store = await ref.read(ztLocalStoreProvider.future);
+    final records = <(String, String, Map<String, Object?>)>[];
+    for (final item in await store.all()) {
+      final parsed = DeviceChildren.parse(item.itemId);
+      final json = item.json;
+      if (parsed == null || parsed.$1 != c.spaceId) continue;
+      if (item.deleted || json == null) continue;
+      records.add((item.itemId, parsed.$2, json));
+    }
     final space = await _spaces.create(myName: myName);
-    await _spaces.save(space.id, Child.itemId, child.toJson());
+    for (final (_, id, json) in records) {
+      await _spaces.save(space.id, id, json);
+    }
+    for (final (itemId, _, _) in records) {
+      await _own.delete(itemId);
+    }
     _changed();
     return space.id;
   }
 
   Future<void> saveChild(String spaceId, Child child) async {
-    await _spaces.save(spaceId, Child.itemId, child.toJson());
+    await _save(spaceId, Child.itemId, child.toJson());
     _changed();
   }
 
   Future<void> saveMedicalId(String spaceId, MedicalId id) async {
-    await _spaces.save(spaceId, MedicalId.itemId, id.toJson());
+    await _save(spaceId, MedicalId.itemId, id.toJson());
     _changed();
   }
 
@@ -449,7 +608,17 @@ class MedsActions {
         // are past (FamilyCircleDoses.stale).
       }
     }
-    await _spaces.deleteSpace(spaceId);
+    if (isDeviceChild(spaceId)) {
+      final store = await ref.read(ztLocalStoreProvider.future);
+      for (final item in await store.all()) {
+        if (item.deleted) continue;
+        if (DeviceChildren.parse(item.itemId)?.$1 == spaceId) {
+          await _own.delete(item.itemId);
+        }
+      }
+    } else {
+      await _spaces.deleteSpace(spaceId);
+    }
     _changed();
   }
 
@@ -474,7 +643,7 @@ class MedsActions {
       unit: m.unit,
       notes: m.notes,
     );
-    await _spaces.save(c.spaceId, id, saved.toJson());
+    await _save(c.spaceId, id, saved.toJson());
     _changed();
     return saved;
   }
@@ -490,7 +659,7 @@ class MedsActions {
       if (!c.isAdmin) continue;
       for (final m in c.medications) {
         if (m.sameKey != old.sameKey) continue;
-        await _spaces.save(
+        await _save(
           c.spaceId,
           m.id,
           Medication(
@@ -514,7 +683,7 @@ class MedsActions {
     for (final c in family.children) {
       if (!c.isAdmin) continue;
       for (final m in c.medications) {
-        if (m.sameKey == med.sameKey) await _spaces.delete(c.spaceId, m.id);
+        if (m.sameKey == med.sameKey) await _delete(c.spaceId, m.id);
       }
     }
     _changed();
@@ -553,7 +722,7 @@ class MedsActions {
       pauses: t.pauses,
       endedOn: t.endedOn,
     );
-    await _spaces.save(c.spaceId, id, saved.toJson());
+    await _save(c.spaceId, id, saved.toJson());
     _changed();
     return id;
   }
@@ -573,15 +742,15 @@ class MedsActions {
       _put(c, t.copyWith(endedOn: lastDay));
 
   Future<void> deleteTreatment(ChildData c, Treatment t) async {
-    await _spaces.delete(c.spaceId, t.id);
+    await _delete(c.spaceId, t.id);
     for (final l in c.logsOf(t.id)) {
-      await _spaces.delete(c.spaceId, l.id);
+      await _delete(c.spaceId, l.id);
     }
     _changed();
   }
 
   Future<void> _put(ChildData c, Treatment t) async {
-    await _spaces.save(c.spaceId, t.id, t.toJson());
+    await _save(c.spaceId, t.id, t.toJson());
     _changed();
   }
 
@@ -612,9 +781,9 @@ class MedsActions {
           ? treatment.medication.unit.trim()
           : null,
     );
-    await _spaces.save(c.spaceId, log.id, log.toJson());
+    await _save(c.spaceId, log.id, log.toJson());
     _changed();
-    unawaited(_spaces.syncNow(c.spaceId).catchError((Object _) {}));
+    _syncNow(c.spaceId);
     return log;
   }
 
@@ -643,14 +812,14 @@ class MedsActions {
         notes: medication.notes,
       ),
     );
-    await _spaces.save(c.spaceId, log.id, log.toJson());
+    await _save(c.spaceId, log.id, log.toJson());
     _changed();
-    unawaited(_spaces.syncNow(c.spaceId).catchError((Object _) {}));
+    _syncNow(c.spaceId);
     return log;
   }
 
   Future<void> updateLog(ChildData c, DoseLog log) async {
-    await _spaces.save(c.spaceId, log.id, log.toJson());
+    await _save(c.spaceId, log.id, log.toJson());
     _changed();
   }
 
@@ -674,22 +843,22 @@ class MedsActions {
       byUserId: myUserId,
       unit: medicine.stockUnit,
     );
-    await _spaces.save(c.spaceId, stock.id, stock.toJson());
+    await _save(c.spaceId, stock.id, stock.toJson());
     _changed();
-    unawaited(_spaces.syncNow(c.spaceId).catchError((Object _) {}));
+    _syncNow(c.spaceId);
   }
 
   /// Stops counting a medicine: every count of it is deleted.
   Future<void> stopCounting(ChildData c, Medication medicine) async {
     for (final s in c.stocks) {
-      if (s.isFor(medicine)) await _spaces.delete(c.spaceId, s.id);
+      if (s.isFor(medicine)) await _delete(c.spaceId, s.id);
     }
     _changed();
   }
 
   /// Undo: the record is deleted for everyone.
   Future<void> deleteLog(ChildData c, DoseLog log) async {
-    await _spaces.delete(c.spaceId, log.id);
+    await _delete(c.spaceId, log.id);
     _changed();
   }
 }

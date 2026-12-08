@@ -102,6 +102,7 @@ class MedsSettingsPage extends ConsumerWidget {
     final spaces = ref.read(ztSpacesProvider.notifier);
     final myId = ref.read(medsActionsProvider).myUserId;
     for (final c in family.children) {
+      if (c.onDevice) continue;
       try {
         await spaces.rename(c.spaceId, myId, name);
       } on Object {
