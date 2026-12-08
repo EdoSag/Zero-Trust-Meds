@@ -26,6 +26,34 @@ const fever = Medication(
 );
 
 void main() {
+  for (final local in const [false, true]) {
+    testWidgets('with no child yet, joining is offered only with an account '
+        '(local: $local)', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            familyProvider.overrideWith(
+              (ref) async => const FamilyData(ready: true, loading: false),
+            ),
+            pendingJoinsProvider.overrideWith((ref) async => const []),
+            ztLocalVaultOpenProvider.overrideWithValue(local),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: const [
+              AppL10n.delegate,
+              ...ZtLanguages.delegates,
+            ],
+            supportedLocales: ZtLanguages.supported,
+            home: const HomePage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Add a person'), findsOneWidget);
+      expect(find.text('Join with an invite'), local ? findsNothing : findsOneWidget);
+    });
+  }
+
   setUpAll(tzdata.initializeTimeZones);
 
   testWidgets(

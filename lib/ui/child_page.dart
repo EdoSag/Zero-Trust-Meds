@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -74,7 +75,8 @@ class ChildPage extends ConsumerWidget {
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'export', child: Text(l.exportChild)),
-              PopupMenuItem(value: 'leave', child: Text(l.leaveChild)),
+              if (!c.onDevice)
+                PopupMenuItem(value: 'leave', child: Text(l.leaveChild)),
               if (c.isAdmin)
                 PopupMenuItem(value: 'delete', child: Text(l.deleteChild)),
             ],
@@ -144,21 +146,22 @@ class ChildPage extends ConsumerWidget {
           SectionHeader(l.treatments),
           if (active.isEmpty) ListTile(title: Text(l.noTreatments)),
           for (final t in active) _TreatmentTile(c, t, now: now),
-          SectionHeader(
-            l.caregivers,
-            trailing: c.isAdmin
-                ? TextButton.icon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => InvitePage(spaceId: c.spaceId),
-                      ),
-                    ),
-                    icon: const Icon(Icons.person_add_alt),
-                    label: Text(l.invite),
-                  )
-                : null,
-          ),
-          for (final m in c.caregivers) _MemberTile(c, m, me: m.userId == myId),
+          // Caregivers are invited through the account: a child kept on
+          // this device only, without one, has none.
+          if (!ref.watch(ztLocalVaultOpenProvider)) ...[
+            SectionHeader(
+              l.caregivers,
+              trailing: c.isAdmin
+                  ? TextButton.icon(
+                      onPressed: () => _invite(context, ref, c),
+                      icon: const Icon(Icons.person_add_alt),
+                      label: Text(l.invite),
+                    )
+                  : null,
+            ),
+            for (final m in c.caregivers)
+              _MemberTile(c, m, me: m.userId == myId),
+          ],
           if (recent.isNotEmpty) SectionHeader(l.recentRecords),
           for (final log in recent.take(20))
             log.isOneTime
@@ -168,6 +171,34 @@ class ChildPage extends ConsumerWidget {
           for (final t in history) _TreatmentTile(c, t, now: now),
         ],
       ),
+    );
+  }
+
+  /// Invites a caregiver. A child brought from this device into the
+  /// account gets a shared space first.
+  Future<void> _invite(BuildContext context, WidgetRef ref, ChildData c) async {
+    var spaceId = c.spaceId;
+    if (c.onDevice) {
+      try {
+        final me = await ref.read(meProvider.future);
+        spaceId = await ref
+            .read(medsActionsProvider)
+            .shareChild(c, myName: me.name);
+      } on Object {
+        if (context.mounted) showSnack(context, context.l.actionFailed);
+        return;
+      }
+    }
+    if (!context.mounted) return;
+    final navigator = Navigator.of(context);
+    if (spaceId != c.spaceId) {
+      // The child now lives in the new space: this page follows them there.
+      unawaited(navigator.pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => ChildPage(spaceId: spaceId)),
+      ));
+    }
+    await navigator.push(
+      MaterialPageRoute<void>(builder: (_) => InvitePage(spaceId: spaceId)),
     );
   }
 

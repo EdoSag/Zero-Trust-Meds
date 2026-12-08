@@ -34,7 +34,7 @@ final pendingJoinsProvider = FutureProvider<List<PendingJoin>>((ref) async {
   final spaces = ref.read(ztSpacesProvider.notifier);
   final out = <PendingJoin>[];
   for (final c in family.children) {
-    if (!c.isAdmin) continue;
+    if (!c.isAdmin || c.onDevice) continue;
     try {
       out.addAll(await spaces.pendingJoins(c.spaceId));
     } on Object {
@@ -103,7 +103,19 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
+/// Add a child, or join one with an invite. Without an account there is
+/// nothing to join: straight to a new child.
+Future<void> showAddSheet(BuildContext context) async {
+  if (ProviderScope.containerOf(context).read(ztLocalVaultOpenProvider)) {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ChildEditorPage()));
+    return;
+  }
+  await _showAddSheet(context);
+}
+
+Future<void> _showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   context: context,
   showDragHandle: true,
   builder: (ctx) => SafeArea(
@@ -137,12 +149,14 @@ Future<void> showAddSheet(BuildContext context) => showModalBottomSheet<void>(
   ),
 );
 
-class _Empty extends StatelessWidget {
+class _Empty extends ConsumerWidget {
   const _Empty();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l;
+    // Joining a child goes through the account.
+    final local = ref.watch(ztLocalVaultOpenProvider);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
@@ -172,14 +186,16 @@ class _Empty extends StatelessWidget {
               icon: const Icon(Icons.child_care),
               label: Text(l.addChild),
             ),
-            const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(
-                context,
-              ).push(MaterialPageRoute<void>(builder: (_) => const JoinPage())),
-              icon: const Icon(Icons.qr_code_scanner),
-              label: Text(l.joinWithInvite),
-            ),
+            if (!local) ...[
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute<void>(builder: (_) => const JoinPage())),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: Text(l.joinWithInvite),
+              ),
+            ],
           ],
         ),
       ),
