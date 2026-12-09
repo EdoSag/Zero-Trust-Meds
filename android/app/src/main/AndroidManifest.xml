@@ -61,6 +61,13 @@
                 <action android:name="bz.zerotrust.action.PICK_TEXT"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
+            <!-- ZT Phone's "Medical ID": ZT Phone opens Meds for the user to pick whose
+                 Medical ID it may show on the lock screen. MainActivity only answers a
+                 caller signed with this app's own key (see MedicalIdShare). -->
+            <intent-filter>
+                <action android:name="bz.zerotrust.action.READ_MEDICAL_ID"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
             <!-- Caregiver invites: https://zerotrust.bz/join/meds#zt1.meds.… -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>

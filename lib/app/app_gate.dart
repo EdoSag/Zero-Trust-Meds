@@ -9,6 +9,7 @@ import '../data/meds_data.dart';
 import '../logic/dose_logic.dart';
 import '../platform/keyboard_pick.dart';
 import '../platform/links.dart';
+import '../platform/medical_id_request.dart';
 import '../reminders/reminders.dart';
 import '../ui/child_page.dart';
 import '../ui/common.dart';
@@ -16,6 +17,7 @@ import '../ui/dose_actions.dart';
 import '../ui/disclaimer.dart';
 import '../ui/home_page.dart';
 import '../ui/pick_for_keyboard_page.dart';
+import '../ui/share_medical_id_page.dart';
 import '../ui/sharing_pages.dart';
 import 'email_links.dart';
 
@@ -77,8 +79,36 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
       _takeLinks();
       _takeTaps();
       _takeKeyboardPick();
+      _takeMedicalIdRequest();
     });
   }
+
+  /// ZT Phone asked for a Medical ID to show on the lock screen: the user
+  /// picks whose and taps Share. Only reached once the vault is unlocked,
+  /// and after the notice, like the keyboard pick.
+  Future<void> _takeMedicalIdRequest() async {
+    if (_shareOpen) return;
+    if (!_shareWaiting) {
+      if (!await MedicalIdRequest.requested() || !mounted) return;
+      _shareWaiting = true;
+    }
+    final me = await ref.read(meProvider.future);
+    if (!mounted || !me.disclaimerAccepted || _shareOpen) return;
+    _shareWaiting = false;
+    _shareOpen = true;
+    try {
+      final card = await Navigator.of(context).push<String>(
+        MaterialPageRoute(builder: (_) => const ShareMedicalIdPage()),
+      );
+      await MedicalIdRequest.finish(card);
+    } finally {
+      _shareOpen = false;
+    }
+  }
+
+  /// A ZT Phone request waiting for the notice to be accepted.
+  bool _shareWaiting = false;
+  bool _shareOpen = false;
 
   /// ZT Keyboard's "Insert from ZT apps" key: pick a medicine, its dose,
   /// times or when it was last given, for the keyboard to type. Only
@@ -276,6 +306,7 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
     ref.listen(meProvider, (_, _) {
       _takeTaps();
       if (_pickWaiting) _takeKeyboardPick();
+      if (_shareWaiting) _takeMedicalIdRequest();
     });
     ref.listen(reminderPrefsProvider, (_, _) => _resync());
     final me = ref.watch(meProvider);
