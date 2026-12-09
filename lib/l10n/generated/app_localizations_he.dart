@@ -1254,4 +1254,25 @@ class AppL10nHe extends AppL10n {
 
   @override
   String get familyCircleUnnamed => 'המעגל המשפחתי';
+
+  @override
+  String get sharePhoneTitle => 'שיתוף עם ZT Phone';
+
+  @override
+  String get sharePhoneBody =>
+      'ZT Phone מבקש כרטיס רפואי כדי להציג אותו במסך הנעילה של הטלפון הזה, כך שפרמדיק יוכל לקרוא אותו בלי לפתוח את הנעילה. הוא מקבל אלרגיות, מצבים רפואיים, סוג דם, תרופות נוכחיות, הערות ואנשי קשר לחירום של אדם אחד, ושומר אותם בטלפון הזה בלבד. כל מי שמחזיק בטלפון יוכל לקרוא אותם.';
+
+  @override
+  String get sharePhoneWho => 'הכרטיס הרפואי של מי?';
+
+  @override
+  String get sharePhoneNobody =>
+      'קודם מוסיפים אדם וממלאים את הכרטיס הרפואי שלו';
+
+  @override
+  String get sharePhoneEmptyHint =>
+      'הכרטיס הרפואי הזה עדיין ריק. ממלאים אותו בעמוד של האדם, ואז מעדכנים מתוך ZT Phone.';
+
+  @override
+  String get sharePhoneButton => 'שיתוף עם ZT Phone';
 }

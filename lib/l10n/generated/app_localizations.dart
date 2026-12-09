@@ -2082,6 +2082,42 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Family circle'**
   String get familyCircleUnnamed;
+
+  /// No description provided for @sharePhoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with ZT Phone'**
+  String get sharePhoneTitle;
+
+  /// No description provided for @sharePhoneBody.
+  ///
+  /// In en, this message translates to:
+  /// **'ZT Phone asks for a Medical ID to show on this phone\'s lock screen, so a paramedic can read it without unlocking the phone. It gets one person\'s allergies, conditions, blood type, current medicines, notes and emergency contacts, and keeps them on this phone only. Anyone holding the phone can then read them.'**
+  String get sharePhoneBody;
+
+  /// No description provided for @sharePhoneWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Whose Medical ID?'**
+  String get sharePhoneWho;
+
+  /// No description provided for @sharePhoneNobody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a person and fill in their Medical ID first'**
+  String get sharePhoneNobody;
+
+  /// No description provided for @sharePhoneEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This Medical ID is still empty. Fill it in on the person\'s page, then update it from ZT Phone.'**
+  String get sharePhoneEmptyHint;
+
+  /// No description provided for @sharePhoneButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with ZT Phone'**
+  String get sharePhoneButton;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

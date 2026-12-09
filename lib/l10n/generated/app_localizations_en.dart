@@ -1262,4 +1262,25 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get familyCircleUnnamed => 'Family circle';
+
+  @override
+  String get sharePhoneTitle => 'Share with ZT Phone';
+
+  @override
+  String get sharePhoneBody =>
+      'ZT Phone asks for a Medical ID to show on this phone\'s lock screen, so a paramedic can read it without unlocking the phone. It gets one person\'s allergies, conditions, blood type, current medicines, notes and emergency contacts, and keeps them on this phone only. Anyone holding the phone can then read them.';
+
+  @override
+  String get sharePhoneWho => 'Whose Medical ID?';
+
+  @override
+  String get sharePhoneNobody =>
+      'Add a person and fill in their Medical ID first';
+
+  @override
+  String get sharePhoneEmptyHint =>
+      'This Medical ID is still empty. Fill it in on the person\'s page, then update it from ZT Phone.';
+
+  @override
+  String get sharePhoneButton => 'Share with ZT Phone';
 }
