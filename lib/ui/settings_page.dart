@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
 
 import '../data/meds_data.dart';
@@ -22,41 +21,64 @@ class MedsSettingsPage extends ConsumerWidget {
       onSignedOut: () {
         Navigator.of(context).popUntil((r) => r.isFirst);
       },
-      onOpenUrl: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
       privacyPolicyUrl: Uri.parse('https://zerotrust.bz/privacy'),
       termsUrl: Uri.parse('https://zerotrust.bz/terms'),
       supportUrl: Uri.parse('https://zerotrust.bz/support'),
-      appSection: [
-        ListTile(
-          leading: const Icon(Icons.badge_outlined),
-          title: Text(l.yourName),
-          subtitle: Text(me == null || me.name.isEmpty ? l.notSet : me.name),
-          onTap: me == null ? null : () => _editName(context, ref, me),
-        ),
-        ListTile(
-          leading: const Icon(Icons.notifications_outlined),
-          title: Text(l.remindersTitle),
-          subtitle: Text(l.remindersHint),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const RemindersPage()),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.medication_outlined),
-          title: Text(l.medicineList),
-          subtitle: Text(l.medicineListHint),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const MedicationsPage()),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.health_and_safety_outlined),
-          title: Text(l.disclaimerTitle),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => const DisclaimerPage(readOnly: true),
+      groups: [
+        // Meds' four rows, on the settings home under the app's name as
+        // before; search finds them.
+        ZtSettingsGroup(
+          id: 'meds',
+          icon: Icons.medication_outlined,
+          title: l.appTitle,
+          inline: true,
+          rows: [
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.badge_outlined),
+                title: Text(l.yourName),
+                subtitle: Text(
+                  me == null || me.name.isEmpty ? l.notSet : me.name,
+                ),
+                onTap: me == null ? null : () => _editName(context, ref, me),
+              ),
             ),
-          ),
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: Text(l.remindersTitle),
+                subtitle: Text(l.remindersHint),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const RemindersPage(),
+                  ),
+                ),
+              ),
+            ),
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.medication_outlined),
+                title: Text(l.medicineList),
+                subtitle: Text(l.medicineListHint),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const MedicationsPage(),
+                  ),
+                ),
+              ),
+            ),
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.health_and_safety_outlined),
+                title: Text(l.disclaimerTitle),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const DisclaimerPage(readOnly: true),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );
