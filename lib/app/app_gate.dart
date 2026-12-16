@@ -8,7 +8,6 @@ import '../data/family_circle.dart';
 import '../data/meds_data.dart';
 import '../logic/dose_logic.dart';
 import '../platform/keyboard_pick.dart';
-import '../platform/links.dart';
 import '../platform/medical_id_request.dart';
 import '../reminders/reminders.dart';
 import '../ui/child_page.dart';
@@ -19,7 +18,7 @@ import '../ui/home_page.dart';
 import '../ui/pick_for_keyboard_page.dart';
 import '../ui/share_medical_id_page.dart';
 import '../ui/sharing_pages.dart';
-import 'email_links.dart';
+import 'meds_config.dart';
 
 /// The shared account gate ([ZtAccountGate]) around Meds.
 ///
@@ -34,8 +33,13 @@ class AppGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ZtAccountGate(
-      emailRedirectTo: EmailLinks.confirmed,
-      passwordResetRedirectTo: EmailLinks.passwordReset,
+      // The links in account emails (the core's ZtEmailLinks, started by
+      // ztRunApp): https://zerotrust.bz/auth/confirmed/ and
+      // https://zerotrust.bz/auth/meds/, as before.
+      emailRedirectTo: ZtEmailLinks.confirmed,
+      passwordResetRedirectTo: ZtEmailLinks.passwordResetFor(
+        medsAppConfig.appId,
+      ),
       // Reminders name the children: none stay after signing out.
       onSignedOut: () =>
           ref.read(reminderSchedulerProvider).cancelAll().ignore(),
@@ -65,7 +69,7 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
   @override
   void initState() {
     super.initState();
-    _links = IncomingLinks.instance.arrived.listen((_) => _takeLinks());
+    _links = ZtJoinLinks.instance.arrived.listen((_) => _takeLinks());
     _taps = ref.read(reminderSchedulerProvider).tapped.listen((_) {
       _takeTaps();
     });
@@ -208,7 +212,9 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
   }
 
   Future<void> _takeLinks() async {
-    final links = await IncomingLinks.instance.take();
+    // Invite links the app was opened with, kept by the core (ZtJoinLinks)
+    // until now.
+    final links = await ZtJoinLinks.instance.take();
     for (final link in links) {
       if (!mounted) return;
       // Caregivers join through the account: not for children kept on

@@ -10,8 +10,8 @@ import io.flutter.plugin.common.MethodChannel
  * FlutterFragmentActivity, not FlutterActivity: the biometric prompt
  * (local_auth) needs a FragmentActivity.
  *
- * Channel `zt_meds/links` holds caregiver invite links the app was opened
- * with, until the unlocked app takes them.
+ * Caregiver invite links the app was opened with are kept by the core's
+ * plugin (ZtJoinLinks in zero_trust_core) until the unlocked app takes them.
  *
  * Channel `zt_meds/text_pick` answers ZT Keyboard's "Insert from ZT apps" key
  * (see [TextPick]): the keyboard opens Meds, the user unlocks and taps what to type.
@@ -20,9 +20,6 @@ import io.flutter.plugin.common.MethodChannel
  * (see [MedicalIdShare]).
  */
 class MainActivity : FlutterFragmentActivity() {
-    private var links: MethodChannel? = null
-    private val pending = mutableListOf<String>()
-
     /** ZT Keyboard is waiting for the user to pick a text here (see [TextPick]). */
     private var pickingText = false
 
@@ -42,18 +39,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        links = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zt_meds/links").also {
-            it.setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "takePending" -> {
-                        val out = ArrayList(pending)
-                        pending.clear()
-                        result.success(out)
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "zt_meds/text_pick")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -88,7 +73,6 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
-        handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -97,16 +81,5 @@ class MainActivity : FlutterFragmentActivity() {
         // Android tells who is asking.
         if (TextPick.isPick(intent) || MedicalIdShare.isRequest(intent)) return
         setIntent(intent)
-        handleIntent(intent)
-    }
-
-    private fun handleIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        val uri = intent.data ?: return
-        if (uri.host != "zerotrust.bz" || uri.path?.startsWith("/join") != true) return
-        // Taken once: rotating the screen must not open it again.
-        intent.action = null
-        pending.add(uri.toString())
-        links?.invokeMethod("linksArrived", null)
     }
 }
