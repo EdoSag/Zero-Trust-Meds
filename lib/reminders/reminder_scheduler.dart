@@ -121,7 +121,8 @@ class MedsReminders {
     final out = [..._back];
     _back.clear();
     for (final tap in reminders.takeTaps()) {
-      final target = ReminderTarget.parse(tap.payload);
+      // As the app set it, whichever way the tap came in.
+      final target = ReminderTarget.parse(ztReminderPayload(tap.payload));
       if (target == null) continue;
       out.add(tap.action == markGivenAction ? target.withMarkGiven() : target);
     }
