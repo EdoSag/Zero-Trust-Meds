@@ -12,6 +12,7 @@ import 'package:zerotrust_meds/ui/charts_page.dart';
 import 'package:zerotrust_meds/logic/dose_logic.dart';
 import 'package:zerotrust_meds/ui/home_page.dart';
 import 'package:zerotrust_meds/ui/treatment_grid_page.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import 'support/phone.dart';
 
@@ -381,7 +382,7 @@ void main() {
           (ref) async =>
               FamilyData(children: kids, ready: true, loading: false),
         ),
-        pendingJoinsProvider.overrideWith((ref) async => const []),
+        ztPendingJoinsProvider.overrideWith((ref) async => const []),
       ],
       child: const MaterialApp(
         localizationsDelegates: [

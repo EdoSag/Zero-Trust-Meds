@@ -10,6 +10,7 @@ import 'package:zerotrust_meds/logic/dose_logic.dart';
 import 'package:zerotrust_meds/model/models.dart';
 import 'package:zerotrust_meds/ui/home_page.dart';
 import 'package:zerotrust_meds/ui/one_time_dose.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import 'support/phone.dart';
 
@@ -567,7 +568,7 @@ Future<void> _pumpHome(
           (ref) async =>
               FamilyData(children: [noa], ready: true, loading: false),
         ),
-        pendingJoinsProvider.overrideWith((ref) async => const []),
+        ztPendingJoinsProvider.overrideWith((ref) async => const []),
       ],
       child: MaterialApp(
         locale: locale,

@@ -321,6 +321,7 @@
   "roleCaregiver": "Caregiver",
   "roleAdminHint": "Admins manage medicines, treatments and caregivers.",
   "roleCaregiverHint": "Caregivers see everything and log doses.",
+  "inviteAsAdmin": "Invite as an admin",
   "removeCaregiverTitle": "Remove {name}?",
   "@removeCaregiverTitle": {
     "placeholders": {

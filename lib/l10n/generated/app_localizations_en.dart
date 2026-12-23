@@ -408,6 +408,9 @@ class AppL10nEn extends AppL10n {
   String get roleCaregiverHint => 'Caregivers see everything and log doses.';
 
   @override
+  String get inviteAsAdmin => 'Invite as an admin';
+
+  @override
   String removeCaregiverTitle(String name) {
     return 'Remove $name?';
   }

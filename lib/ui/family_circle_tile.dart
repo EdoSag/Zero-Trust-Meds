@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
-import '../data/family_circle.dart';
 import '../data/meds_data.dart';
 import 'common.dart';
 
 /// "Show in ZT Family": the person's doses in a ZT Family circle's hub
-/// (S-10, L-2). Admins switch it; caregivers see where it's shown.
+/// (S-10, L-2). Admins switch it; caregivers see where it's shown. The
+/// circles come from the shared reader (`ztFamilyCirclesProvider`): none
+/// while the vault is locked, and read again after every write.
 class FamilyCircleTile extends ConsumerWidget {
   const FamilyCircleTile(this.c, {super.key});
   final ChildData c;
@@ -14,11 +16,15 @@ class FamilyCircleTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l;
-    final circles = ref.watch(familyCirclesProvider).value ?? const [];
+    final circles =
+        ref.watch(ztFamilyCirclesProvider).value ?? const <ZtFamilyCircle>[];
+    // Still opening the circles: no list to pick from yet, and none to
+    // say there is no circle either.
+    final loading = ref.watch(ztFamilyLoadingProvider);
     final chosen = c.child.familyCircle;
     String nameOf(String id) {
       for (final x in circles) {
-        if (x.id == id && x.name.isNotEmpty) return x.name;
+        if (x.spaceId == id && x.name.isNotEmpty) return x.name;
       }
       return l.familyCircleUnnamed;
     }
@@ -27,7 +33,7 @@ class FamilyCircleTile extends ConsumerWidget {
     if (!c.isAdmin && !on) return const SizedBox.shrink();
     final subtitle = on
         ? l.familyCircleOnHint(nameOf(chosen))
-        : circles.isEmpty
+        : circles.isEmpty && !loading
         ? l.familyCircleNone
         : l.familyCircleOffHint;
     return SwitchListTile(
@@ -35,7 +41,7 @@ class FamilyCircleTile extends ConsumerWidget {
       title: Text(l.familyCircleShow),
       subtitle: Text(subtitle),
       value: on,
-      onChanged: !c.isAdmin || (!on && circles.isEmpty)
+      onChanged: !c.isAdmin || (!on && (loading || circles.isEmpty))
           ? null
           : (v) => _set(context, ref, v, circles),
     );
@@ -45,13 +51,13 @@ class FamilyCircleTile extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     bool on,
-    List<FamilyCircle> circles,
+    List<ZtFamilyCircle> circles,
   ) async {
     final l = context.l;
     String? id;
     if (on) {
       id = circles.length == 1
-          ? circles.single.id
+          ? circles.single.spaceId
           : await showDialog<String>(
               context: context,
               builder: (ctx) => SimpleDialog(
@@ -59,7 +65,7 @@ class FamilyCircleTile extends ConsumerWidget {
                 children: [
                   for (final x in circles)
                     SimpleDialogOption(
-                      onPressed: () => Navigator.of(ctx).pop(x.id),
+                      onPressed: () => Navigator.of(ctx).pop(x.spaceId),
                       child: Text(
                         x.name.isEmpty ? l.familyCircleUnnamed : x.name,
                       ),

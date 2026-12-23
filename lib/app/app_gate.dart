@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import '../data/family_circle.dart';
 import '../data/meds_data.dart';
@@ -189,7 +190,8 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
   }
 
   /// Keeps the doses of people shown in a ZT Family circle up to date there
-  /// (see [FamilyCircleDoses]).
+  /// (see [FamilyCircleDoses]), through the shared publisher: nothing while
+  /// locked, one run at a time, and the circles read again after it writes.
   void _syncCircles() {
     _circleSoon?.cancel();
     _circleSoon = Timer(const Duration(seconds: 2), () async {
@@ -198,13 +200,14 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
         final state = ref.read(ztFamilySpacesProvider);
         if (!state.ready || state.entries.isEmpty) return;
         final family = await ref.read(familyProvider.future);
+        // Only with every person loaded: a person still loading would look
+        // gone, and their doses would be removed.
         if (!mounted || family.loading) return;
-        await FamilyCircleDoses.sync(
-          ref.read(ztFamilySpacesProvider.notifier),
-          state,
-          family,
-          DateTime.now().toUtc(),
-        );
+        await ref
+            .read(ztFamilyPublisherProvider)
+            .publish(
+              FamilyCircleDoses.publication(family, DateTime.now().toUtc()),
+            );
       } on Object {
         // Tried again on the next change or within the hour.
       }

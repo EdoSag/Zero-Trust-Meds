@@ -1,7 +1,5 @@
-import 'dart:convert';
-
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import '../logic/dose_logic.dart';
 import '../model/models.dart';
@@ -117,107 +115,69 @@ abstract final class FamilyCircleDoses {
   /// the hub.
   static const stale = Duration(hours: 48);
 
-  /// What to save and delete in [circleId]: [want] for the people of this
-  /// phone shown there, compared with what the circle holds. Doses of people
-  /// this phone knows ([mine], Meds space ids) that aren't wanted any more
-  /// go; other people's are left to their own caregivers, unless they are
-  /// [stale].
-  static ({Map<String, Map<String, Object?>> save, Set<String> delete}) diff({
+  /// Whether this phone removes [item], a Meds item in a circle that isn't
+  /// wanted any more: a dose of a person this phone knows ([mine], Meds
+  /// space ids), or anyone's dose that is [stale] at [nowUtc]. Other
+  /// people's doses are left to their own caregivers, and Meds items that
+  /// aren't doses are never removed here.
+  static bool mayDelete(
+    LocalItem item, {
+    required Set<String> mine,
+    DateTime? nowUtc,
+  }) {
+    final person = spaceOf(item.itemId);
+    if (person == null) return false;
+    if (mine.contains(person)) return true;
+    final at = ZtFamilySummary.of(item.json)?.at;
+    return nowUtc != null && at != null && nowUtc.difference(at) > stale;
+  }
+
+  /// What to save and delete in a circle: [want] for the people of this
+  /// phone shown there, compared with what the circle holds (the shared
+  /// [ztFamilyDiff], with Meds' [mayDelete]).
+  static ZtFamilyChanges diff({
     required Iterable<LocalItem> existing,
     required Map<String, Map<String, Object?>> want,
     required Set<String> mine,
     DateTime? nowUtc,
-  }) {
-    final have = <String, Map<String, Object?>?>{};
-    final old = <String>{};
-    for (final i in existing) {
-      if (i.deleted) continue;
-      if (spaceOf(i.itemId) == null) continue;
-      have[i.itemId] = i.json;
-      final at = ZtFamilySummary.of(i.json)?.at;
-      if (nowUtc != null && at != null && nowUtc.difference(at) > stale) {
-        old.add(i.itemId);
-      }
-    }
-    final save = <String, Map<String, Object?>>{
-      for (final e in want.entries)
-        if (!have.containsKey(e.key) ||
-            jsonEncode(have[e.key]) != jsonEncode(e.value))
-          e.key: e.value,
-    };
-    final delete = <String>{
-      for (final id in have.keys)
-        if (!want.containsKey(id) &&
-            (mine.contains(spaceOf(id)) || old.contains(id)))
-          id,
-    };
-    return (save: save, delete: delete);
+  }) => ztFamilyDiff(
+    existing: existing,
+    want: want,
+    app: app,
+    mayDelete: (i) => mayDelete(i, mine: mine, nowUtc: nowUtc),
+  );
+
+  /// What Meds keeps in every circle this phone is in, for the shared
+  /// publisher (`ztFamilyPublisherProvider`): in each circle, the doses of
+  /// the people of [family] shown in it ([itemsFor]), the same items and
+  /// ids as before the publisher.
+  static ZtFamilyPublication publication(FamilyData family, DateTime nowUtc) {
+    final mine = {for (final c in family.children) c.spaceId};
+    return ZtFamilyPublication(
+      app: app,
+      want: (circle) => {
+        for (final c in family.children)
+          if (c.child.familyCircle == circle.spaceId) ...itemsFor(c, nowUtc),
+      },
+      mayDelete: (item, _) => mayDelete(item, mine: mine, nowUtc: nowUtc),
+    );
   }
 
   /// Removes [spaceId]'s doses from [circleId], before the person is
   /// deleted (afterwards nothing would say they were this phone's).
+  /// Nothing while the vault is locked.
   static Future<void> removePerson(
-    SpacesController circles,
-    SpacesState state,
+    ZtFamilyPublisher circles,
     String circleId,
     String spaceId,
   ) async {
-    final entry = state.entries.where((e) => e.info.id == circleId).firstOrNull;
-    final space = entry?.space;
-    if (space == null) return;
-    for (final i in await space.store.all()) {
-      if (!i.deleted && spaceOf(i.itemId) == spaceId) {
-        await circles.delete(circleId, i.itemId);
-      }
-    }
-  }
-
-  /// Brings every circle this phone is in up to date with [family].
-  static Future<void> sync(
-    SpacesController circles,
-    SpacesState state,
-    FamilyData family,
-    DateTime nowUtc,
-  ) async {
-    final mine = {for (final c in family.children) c.spaceId};
-    for (final entry in state.entries) {
-      final space = entry.space;
-      if (space == null) continue;
-      final want = <String, Map<String, Object?>>{
-        for (final c in family.children)
-          if (c.child.familyCircle == entry.info.id) ...itemsFor(c, nowUtc),
-      };
-      final changes = diff(
-        existing: await space.store.all(),
-        want: want,
-        mine: mine,
-        nowUtc: nowUtc,
-      );
-      for (final e in changes.save.entries) {
-        await circles.save(entry.info.id, e.key, e.value);
-      }
-      for (final id in changes.delete) {
-        await circles.delete(entry.info.id, id);
+    for (final circle in await circles.read()) {
+      if (circle.spaceId != circleId) continue;
+      for (final i in circle.itemsOf(app)) {
+        if (spaceOf(i.itemId) == spaceId) {
+          await circles.delete(circleId, i.itemId);
+        }
       }
     }
   }
 }
-
-/// A ZT Family circle this phone is in, by name.
-typedef FamilyCircle = ({String id, String name});
-
-/// The ZT Family circles this account is in and can write to.
-final familyCirclesProvider = FutureProvider<List<FamilyCircle>>((ref) async {
-  final state = ref.watch(ztFamilySpacesProvider);
-  final out = <FamilyCircle>[];
-  for (final e in state.entries) {
-    final space = e.space;
-    if (space == null) continue;
-    final item = await space.store.get('family.circle');
-    final name = item == null || item.deleted
-        ? ''
-        : (item.json?['name'] as String? ?? '').trim();
-    out.add((id: e.info.id, name: name));
-  }
-  return out;
-});

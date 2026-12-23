@@ -691,6 +691,12 @@ abstract class AppL10n {
   /// **'Caregivers see everything and log doses.'**
   String get roleCaregiverHint;
 
+  /// No description provided for @inviteAsAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite as an admin'**
+  String get inviteAsAdmin;
+
   /// No description provided for @removeCaregiverTitle.
   ///
   /// In en, this message translates to:

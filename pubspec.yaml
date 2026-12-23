@@ -25,7 +25,7 @@ dependencies:
     git:
       url: https://github.com/EdoSag/Zero-Trust-Core.git
       path: packages/zero_trust_core
-      ref: 53597a6f53a449e4e6d877410ae1b3071868a85b  # v1.4.0
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
   flutter_riverpod: ^3.5.0
   supabase_flutter: ^2.9.0
   flutter_dotenv: ^6.0.1
@@ -37,17 +37,30 @@ dependencies:
     git:
       url: https://github.com/EdoSag/Zero-Trust-Core.git
       path: packages/zt_reminders
-      ref: 53597a6f53a449e4e6d877410ae1b3071868a85b  # v1.4.0
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
   # The phone's own zone, offered for a new child's profile.
   flutter_timezone: ^5.0.0
+  # The sharing screens (invite, compare codes, join), the Medical ID
+  # hand-off page and the ZT Family circle reader and publisher, shared by
+  # every app that shares. Same commit as zero_trust_core.
+  zt_sharing_ui:
+    git:
+      url: https://github.com/EdoSag/Zero-Trust-Core.git
+      path: packages/zt_sharing_ui
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
+  # The suite's QR scan page, for scanning a caregiver invite. Same commit
+  # as zero_trust_core.
+  zt_qr_scan:
+    git:
+      url: https://github.com/EdoSag/Zero-Trust-Core.git
+      path: packages/zt_qr_scan
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
   url_launcher: ^6.3.1
   share_plus: ^13.3.1
-  qr_flutter: ^4.1.0
   # Child photos: shrunk on the phone, stored encrypted in the profile.
   image_picker: ^1.1.2
   # Re-encodes the photo so no EXIF (GPS, camera) data is kept.
   image: ^4.3.0
-  qr_code_scanner_plus: ">=2.1.2 <2.2.0"
 
 dev_dependencies:
   # Release checks every Zero-Trust app runs in CI (keys, sync, sign-in, app
@@ -58,7 +71,7 @@ dev_dependencies:
     git:
       url: https://github.com/EdoSag/Zero-Trust-Core.git
       path: packages/zt_release_checks
-      ref: 53597a6f53a449e4e6d877410ae1b3071868a85b  # v1.4.0
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0

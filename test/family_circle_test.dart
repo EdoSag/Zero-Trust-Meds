@@ -9,6 +9,7 @@ import 'package:zerotrust_meds/data/meds_data.dart';
 import 'package:zerotrust_meds/l10n/generated/app_localizations.dart';
 import 'package:zerotrust_meds/model/models.dart';
 import 'package:zerotrust_meds/ui/family_circle_tile.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import 'support/phone.dart';
 
@@ -231,6 +232,59 @@ void main() {
     expect(r.delete, {old});
   });
 
+  test('the publication wants, in each circle, the doses of the people '
+      'shown in it, the same items as before', () async {
+    final inOne = await savta(circle: 'circle-1');
+    final inTwo = await savta(circle: 'circle-2');
+    final nowhere = await savta();
+    final family = FamilyData(
+      children: [inOne, inTwo, nowhere],
+      ready: true,
+      loading: false,
+    );
+    final p = FamilyCircleDoses.publication(family, now);
+    expect(p.app, 'meds');
+    const one = ZtFamilyCircle(spaceId: 'circle-1', myUserId: mum);
+    const other = ZtFamilyCircle(spaceId: 'circle-3', myUserId: mum);
+    expect(p.want(one), FamilyCircleDoses.itemsFor(inOne, now));
+    expect(
+      p.want(const ZtFamilyCircle(spaceId: 'circle-2', myUserId: mum)).keys,
+      FamilyCircleDoses.itemsFor(inTwo, now).keys,
+    );
+    expect(p.want(other), isEmpty);
+
+    LocalItem item(String id, DateTime at) => LocalItem(
+      itemId: id,
+      updatedAt: now,
+      json: ZtFamilySummary(
+        title: 'x',
+        kind: 'meds.dose',
+        at: at,
+      ).addTo({'kind': 'meds.dose'}),
+    );
+    final recent = DateTime.utc(2026, 1, 10, 8);
+    // This phone's people: removed when no longer wanted.
+    final mine = FamilyCircleDoses.idFor(nowhere.spaceId, 'k');
+    expect(p.mayDelete!(item(mine, recent), one), isTrue);
+    // Someone else's recent dose stays; a long-past one goes.
+    expect(
+      p.mayDelete!(item(FamilyCircleDoses.idFor('other', 'k'), recent), one),
+      isFalse,
+    );
+    expect(
+      p.mayDelete!(
+        item(FamilyCircleDoses.idFor('other', 'k'), DateTime.utc(2026, 1, 7)),
+        one,
+      ),
+      isTrue,
+    );
+    // A Meds item that isn't a dose is never removed here.
+    expect(
+      p.mayDelete!(item('meds/note/${inOne.spaceId}', recent), one),
+      isFalse,
+    );
+  });
+
   test('a circle member who is not its admin can write the doses into the '
       'circle, and they read back for the hub', () async {
     final server = InMemorySpaceServer();
@@ -263,11 +317,22 @@ void main() {
     final c = await savta(circle: circle.id);
     final dads = await dadCircles.open(circle.id);
     await dadCircles.sync(dads);
-    final changes = FamilyCircleDoses.diff(
-      existing: await dads.store.all(),
-      want: FamilyCircleDoses.itemsFor(c, now),
-      mine: {c.spaceId},
+    // Dad's phone reads the circle with the shared reader, and writes what
+    // Meds' publication wants there (as the shared publisher does).
+    final read = await ZtFamilyCircle.read(dads);
+    expect(read.name, 'Cohens');
+    expect(read.isAdmin, isFalse);
+    final publication = FamilyCircleDoses.publication(
+      FamilyData(children: [c], ready: true, loading: false),
+      now,
     );
+    final changes = ztFamilyDiff(
+      existing: read.items,
+      want: publication.want(read),
+      app: publication.app,
+      mayDelete: (i) => publication.mayDelete!(i, read),
+    );
+    expect(changes.delete, isEmpty);
     for (final e in changes.save.entries) {
       await dads.save(e.key, e.value);
     }
@@ -290,12 +355,16 @@ void main() {
       shown = await savta(circle: 'circle-1');
       notShown = await savta();
     });
-    Future<void> pump(ChildData c, List<FamilyCircle> circles) =>
-        tester.pumpWidget(
+    Future<void> pump(
+      ChildData c,
+      List<ZtFamilyCircle> circles, {
+      bool loading = false,
+    }) => tester.pumpWidget(
           ProviderScope(
             key: UniqueKey(),
             overrides: [
-              familyCirclesProvider.overrideWith((ref) async => circles),
+              ztFamilyCirclesProvider.overrideWith((ref) async => circles),
+              ztFamilyLoadingProvider.overrideWithValue(loading),
             ],
             child: MaterialApp(
               localizationsDelegates: const [
@@ -309,7 +378,9 @@ void main() {
             ),
           ),
         );
-    await pump(shown, [(id: 'circle-1', name: 'Cohens')]);
+    await pump(shown, [
+      const ZtFamilyCircle(spaceId: 'circle-1', name: 'Cohens'),
+    ]);
     await tester.pumpAndSettle();
     expect(find.text('Show in ZT Family'), findsOneWidget);
     expect(find.textContaining('family hub of Cohens'), findsOneWidget);
@@ -327,5 +398,18 @@ void main() {
     final tile = tester.widget<SwitchListTile>(find.byType(SwitchListTile));
     expect(tile.value, isFalse);
     expect(tile.onChanged, isNull);
+
+    // Still opening the circles: no "no circle" claim, and nothing to
+    // switch on yet.
+    await pump(notShown, const [], loading: true);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Create or join a circle in ZT Family first'),
+      findsNothing,
+    );
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).onChanged,
+      isNull,
+    );
   });
 }
