@@ -1260,6 +1260,15 @@ packages:
       url: "https://github.com/EdoSag/Zero-Trust-Core.git"
     source: git
     version: "0.3.2"
+  zt_keyboard_pick:
+    dependency: "direct main"
+    description:
+      path: "packages/zt_keyboard_pick"
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2
+      resolved-ref: f96b1b04ff4959ab101ac30c538e87c3298838c2
+      url: "https://github.com/EdoSag/Zero-Trust-Core.git"
+    source: git
+    version: "0.1.0"
   zt_qr_scan:
     dependency: "direct main"
     description:

@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zt_keyboard_pick/zt_keyboard_pick.dart';
 import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import '../data/family_circle.dart';
 import '../data/meds_data.dart';
 import '../logic/dose_logic.dart';
-import '../platform/keyboard_pick.dart';
 import '../platform/medical_id_request.dart';
 import '../reminders/reminders.dart';
 import '../ui/child_page.dart';
@@ -117,14 +117,17 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
 
   /// ZT Keyboard's "Insert from ZT apps" key: pick a medicine, its dose,
   /// times or when it was last given, for the keyboard to type. Only
-  /// reached once the vault is unlocked.
+  /// reached once the vault is unlocked. The Android side
+  /// (`ZtKeyboardPick.onCreate` in MainActivity) has already checked that
+  /// the asking app is signed with this app's own key; anyone else gets no
+  /// request here.
   ///
   /// Waits for the notice: a first-time user reads and accepts it before
   /// the picker opens, as with reminder taps.
   Future<void> _takeKeyboardPick() async {
     if (_pickOpen) return;
     if (!_pickWaiting) {
-      if (!await KeyboardPick.requested() || !mounted) return;
+      if (await ZtKeyboardPick.instance.request() == null || !mounted) return;
       _pickWaiting = true;
     }
     final me = await ref.read(meProvider.future);
@@ -133,10 +136,7 @@ class _MedsHomeState extends ConsumerState<MedsHome> {
     _pickWaiting = false;
     _pickOpen = true;
     try {
-      final picked = await Navigator.of(context).push<String>(
-        MaterialPageRoute(builder: (_) => const PickForKeyboardPage()),
-      );
-      await KeyboardPick.finish(picked);
+      await takeMedsKeyboardPick(context);
     } finally {
       _pickOpen = false;
     }

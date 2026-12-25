@@ -55,6 +55,14 @@ dependencies:
       url: https://github.com/EdoSag/Zero-Trust-Core.git
       path: packages/zt_qr_scan
       ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
+  # ZT Keyboard's "Insert from ZT apps" key: who may ask, the request and
+  # answer, and the pick page Meds fills with its medicines. Same commit as
+  # zero_trust_core.
+  zt_keyboard_pick:
+    git:
+      url: https://github.com/EdoSag/Zero-Trust-Core.git
+      path: packages/zt_keyboard_pick
+      ref: f96b1b04ff4959ab101ac30c538e87c3298838c2  # Core Dev for the release D pilot, not a release
   url_launcher: ^6.3.1
   share_plus: ^13.3.1
   # Child photos: shrunk on the phone, stored encrypted in the profile.

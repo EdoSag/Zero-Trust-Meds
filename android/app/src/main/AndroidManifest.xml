@@ -56,7 +56,7 @@
             <!-- ZT Keyboard's "Insert from ZT apps": the keyboard opens Meds for the
                  user to pick a medicine, its dose, times or when it was last given.
                  MainActivity only answers a caller signed with this app's own key
-                 (see TextPick). -->
+                 (see ZtKeyboardPick in Core's zt_keyboard_pick). -->
             <intent-filter>
                 <action android:name="bz.zerotrust.action.PICK_TEXT"/>
                 <category android:name="android.intent.category.DEFAULT"/>

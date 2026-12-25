@@ -7,6 +7,8 @@ import 'package:zerotrust_meds/data/meds_data.dart';
 import 'package:zerotrust_meds/l10n/generated/app_localizations.dart';
 import 'package:zerotrust_meds/model/models.dart';
 import 'package:zerotrust_meds/ui/pick_for_keyboard_page.dart';
+import 'package:zt_keyboard_pick/testing.dart';
+import 'package:zt_keyboard_pick/zt_keyboard_pick.dart';
 
 import 'support/phone.dart';
 
@@ -56,18 +58,20 @@ void main() {
               child: Scaffold(
                 body: TextButton(
                   onPressed: () async {
-                    picked = await Navigator.of(context).push<String>(
-                      MaterialPageRoute(
-                        builder: (_) => MediaQuery(
-                          data: MediaQuery.of(
-                            context,
-                          ).copyWith(alwaysUse24HourFormat: true),
-                          child: PickForKeyboardPage(
-                            now: DateTime.utc(2026, 1, 12, 16),
+                    final answer = await Navigator.of(context)
+                        .push<ZtPickAnswer>(
+                          MaterialPageRoute(
+                            builder: (_) => MediaQuery(
+                              data: MediaQuery.of(
+                                context,
+                              ).copyWith(alwaysUse24HourFormat: true),
+                              child: MedsPickPage(
+                                now: DateTime.utc(2026, 1, 12, 16),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                    );
+                        );
+                    picked = answer?.text;
                   },
                   child: const Text('open'),
                 ),
@@ -109,6 +113,92 @@ void main() {
       picked,
       startsWith('Amoxicillin 5 ml: 08:00, 13:00, 20:00\nParacetamol 7.5 ml: '),
     );
+  });
+
+  /// Meds as MedsHome opens the pick once unlocked: `takeMedsKeyboardPick`
+  /// over [picks], in place of the real way to the asking app.
+  Future<bool? Function()> take(
+    WidgetTester tester,
+    FakeZtKeyboardPick picks,
+    ChildData noa,
+  ) async {
+    bool? taken;
+    final previous = ZtKeyboardPick.instance;
+    ZtKeyboardPick.instance = picks;
+    addTearDown(() => ZtKeyboardPick.instance = previous);
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          familyProvider.overrideWith(
+            (ref) async =>
+                FamilyData(children: [noa], ready: true, loading: false),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            AppL10n.delegate,
+            ...ZtLanguages.delegates,
+          ],
+          supportedLocales: ZtLanguages.supported,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async => taken = await takeMedsKeyboardPick(
+                  context,
+                  now: DateTime.utc(2026, 1, 12, 16),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    return () => taken;
+  }
+
+  testWidgets('a pick hands only the tapped text back to the asking app', (
+    tester,
+  ) async {
+    final noa = await _noa(tester);
+    final picks = FakeZtKeyboardPick(pending: const ZtPickRequest());
+    final taken = await take(tester, picks, noa);
+    expect(find.text('Insert into ZT Keyboard'), findsOneWidget);
+    await tester.tap(find.text('Amoxicillin 5 ml'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Shake well'));
+    await tester.pumpAndSettle();
+    expect(taken(), isTrue);
+    expect(picks.answers, [const ZtPickAnswer('Shake well')]);
+    expect(find.text('Insert into ZT Keyboard'), findsNothing);
+  });
+
+  testWidgets('going back answers nothing', (tester) async {
+    final noa = await _noa(tester);
+    final picks = FakeZtKeyboardPick(pending: const ZtPickRequest());
+    final taken = await take(tester, picks, noa);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(taken(), isTrue);
+    expect(picks.answers, [null]);
+  });
+
+  testWidgets('no pick page without a request', (tester) async {
+    final noa = await _noa(tester);
+    final picks = FakeZtKeyboardPick();
+    final taken = await take(tester, picks, noa);
+    expect(taken(), isFalse);
+    expect(find.text('Insert into ZT Keyboard'), findsNothing);
+    expect(picks.answers, isEmpty);
   });
 
   testWidgets('a later one-time dose of the medicine counts as last given', (
