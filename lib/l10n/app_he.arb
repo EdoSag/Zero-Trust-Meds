@@ -99,6 +99,7 @@
   "roleCaregiver": "מטפל",
   "roleAdminHint": "מנהלים מנהלים את התרופות, הטיפולים והמטפלים.",
   "roleCaregiverHint": "מטפלים רואים הכול ורושמים מנות.",
+  "inviteAsAdmin": "הזמנה כמנהל",
   "removeCaregiverTitle": "להסיר את {name}?",
   "removeCaregiverBody": "הגישה נחסמת מיד. המפתח של הפרופיל מוחלף, כך שאי אפשר לקרוא שום דבר שייכתב מעכשיו עם המפתח הישן.",
   "remove": "הסרה",

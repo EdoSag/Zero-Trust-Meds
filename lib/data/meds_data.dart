@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import '../logic/dose_logic.dart';
 import '../logic/stock.dart';
@@ -626,8 +627,7 @@ class MedsActions {
     if (circle == null) return;
     try {
       await FamilyCircleDoses.removePerson(
-        ref.read(ztFamilySpacesProvider.notifier),
-        ref.read(ztFamilySpacesProvider),
+        ref.read(ztFamilyPublisherProvider),
         circle,
         spaceId,
       );

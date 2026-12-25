@@ -7,6 +7,7 @@ import 'package:zerotrust_meds/data/meds_data.dart';
 import 'package:zerotrust_meds/l10n/generated/app_localizations.dart';
 import 'package:zerotrust_meds/model/models.dart';
 import 'package:zerotrust_meds/ui/home_page.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import 'support/phone.dart';
 
@@ -35,7 +36,7 @@ void main() {
             familyProvider.overrideWith(
               (ref) async => const FamilyData(ready: true, loading: false),
             ),
-            pendingJoinsProvider.overrideWith((ref) async => const []),
+            ztPendingJoinsProvider.overrideWith((ref) async => const []),
             ztLocalVaultOpenProvider.overrideWithValue(local),
           ],
           child: MaterialApp(
@@ -193,7 +194,7 @@ Future<void> _pumpToday(
           (ref) async =>
               FamilyData(children: [noa], ready: true, loading: false),
         ),
-        pendingJoinsProvider.overrideWith((ref) async => const []),
+        ztPendingJoinsProvider.overrideWith((ref) async => const []),
       ],
       child: MaterialApp(
         locale: locale,

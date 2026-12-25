@@ -404,6 +404,9 @@ class AppL10nHe extends AppL10n {
   String get roleCaregiverHint => 'מטפלים רואים הכול ורושמים מנות.';
 
   @override
+  String get inviteAsAdmin => 'הזמנה כמנהל';
+
+  @override
   String removeCaregiverTitle(String name) {
     return 'להסיר את $name?';
   }

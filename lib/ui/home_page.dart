@@ -28,22 +28,6 @@ final nowProvider = StreamProvider<DateTime>((ref) async* {
 DateTime readNow(WidgetRef ref) =>
     ref.watch(nowProvider).value ?? DateTime.now().toUtc();
 
-/// People waiting to join a child this account manages.
-final pendingJoinsProvider = FutureProvider<List<PendingJoin>>((ref) async {
-  final family = await ref.watch(familyProvider.future);
-  final spaces = ref.read(ztSpacesProvider.notifier);
-  final out = <PendingJoin>[];
-  for (final c in family.children) {
-    if (!c.isAdmin || c.onDevice) continue;
-    try {
-      out.addAll(await spaces.pendingJoins(c.spaceId));
-    } on Object {
-      // offline: shown on the next refresh
-    }
-  }
-  return out;
-});
-
 class HomePage extends ConsumerWidget {
   const HomePage({super.key});
 
@@ -53,7 +37,6 @@ class HomePage extends ConsumerWidget {
     final family = ref.watch(familyProvider);
     final now = readNow(ref);
     final data = family.value;
-    final joins = ref.watch(pendingJoinsProvider).value ?? const [];
 
     Widget body;
     if (data == null || (data.loading && data.children.isEmpty)) {
@@ -68,7 +51,8 @@ class HomePage extends ConsumerWidget {
         child: ListView(
           padding: const EdgeInsetsDirectional.only(bottom: 96),
           children: [
-            for (final j in joins) _JoinRequestCard(j, family: data),
+            // People waiting to join someone this account is an admin of.
+            JoinRequestCards(family: data),
             for (final p in data.pending) _PendingCard(p),
             if (data.children.length > 1)
               FamilyOverview(data.children, now: now),
@@ -218,27 +202,6 @@ class _PendingCard extends StatelessWidget {
         subtitle: Text(
           p.code == null ? l.waitingForSync : l.waitingCode(p.code!),
         ),
-      ),
-    );
-  }
-}
-
-class _JoinRequestCard extends ConsumerWidget {
-  const _JoinRequestCard(this.join, {required this.family});
-  final PendingJoin join;
-  final FamilyData family;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l = context.l;
-    final child = family.child(join.spaceId)?.child.name ?? '';
-    return Card(
-      margin: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 0),
-      child: ListTile(
-        leading: const Icon(Icons.person_add_alt),
-        title: Text(l.joinRequest(join.name, child)),
-        subtitle: Text(l.joinRequestHint),
-        onTap: () => confirmJoin(context, ref, join, childName: child),
       ),
     );
   }

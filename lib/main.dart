@@ -6,6 +6,7 @@ import 'app/app_gate.dart';
 import 'app/meds_config.dart';
 import 'l10n/generated/app_localizations.dart';
 import 'reminders/reminder_scheduler.dart';
+import 'ui/sharing_pages.dart';
 
 /// The core's start (ztRunApp): the language picked in Settings, the
 /// account server and the links in account emails (ZtEmailLinks), all
@@ -36,6 +37,8 @@ class ZeroTrustMedsApp extends StatelessWidget {
     // On-device task switcher label; the store name is Zero-Trust Meds.
     title: 'ZT Meds',
     localizationsDelegates: const [AppL10n.delegate],
+    // Meds' words ("Admin", "Caregiver") on the shared sharing screens.
+    builder: (context, child) => medsSharingScope(child!),
     home: home,
   );
 }

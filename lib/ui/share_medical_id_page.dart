@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zt_sharing_ui/zt_sharing_ui.dart';
 
 import '../data/meds_data.dart';
 import '../model/models.dart';
@@ -55,7 +56,8 @@ Map<String, Object?> medicalIdCard(
 /// Opened by ZT Phone, once the vault is unlocked: the user picks whose
 /// Medical ID ZT Phone may show on this phone's lock screen and taps
 /// Share. Pops with that card as JSON, or with nothing when the user goes
-/// back. Only that one card leaves the app.
+/// back. Only that one card leaves the app, and only on that press (the
+/// shared [ZtShareOutPage]).
 class ShareMedicalIdPage extends ConsumerStatefulWidget {
   const ShareMedicalIdPage({super.key, this.now});
 
@@ -89,86 +91,47 @@ class _ShareMedicalIdPageState extends ConsumerState<ShareMedicalIdPage> {
       if (c.spaceId == _picked) picked = c;
     }
     picked ??= _suggested(people);
-    return Scaffold(
-      appBar: AppBar(title: Text(l.sharePhoneTitle)),
-      body: family.isLoading && people.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsetsDirectional.only(bottom: 24),
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 8),
-                  child: Text(l.sharePhoneBody),
-                ),
-                if (people.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        l.sharePhoneNobody,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                if (people.length > 1)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 0),
-                    child: Text(
-                      l.sharePhoneWho,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                  ),
-                RadioGroup<String>(
-                  groupValue: picked?.spaceId,
-                  onChanged: (v) => setState(() => _picked = v),
-                  child: Column(
-                    children: [
-                      for (final c in people)
-                        RadioListTile<String>(
-                          key: ValueKey('person-${c.spaceId}'),
-                          value: c.spaceId,
-                          secondary: ChildAvatar(c.child),
-                          title: Text(c.child.name),
-                          subtitle: Text(
-                            medicalIdSummary(context, c.medicalId),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (picked != null && picked.medicalId.isEmpty)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 0),
-                    child: Text(
-                      l.sharePhoneEmptyHint,
-                      style: theme.textTheme.bodySmall,
-                    ),
-                  ),
-                if (people.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(
-                      16,
-                      16,
-                      16,
-                      0,
-                    ),
-                    child: FilledButton.icon(
-                      key: const ValueKey('share-with-phone'),
-                      icon: const Icon(Icons.phone_locked_outlined),
-                      label: Text(l.sharePhoneButton),
-                      onPressed: picked == null
-                          ? null
-                          : () => Navigator.of(context).pop(
-                              jsonEncode(
-                                medicalIdCard(context, picked!, nowUtc),
-                              ),
-                            ),
-                    ),
-                  ),
-              ],
+    final chosen = picked;
+    return ZtShareOutPage(
+      title: l.sharePhoneTitle,
+      intro: l.sharePhoneBody,
+      loading: family.isLoading && people.isEmpty,
+      empty: people.isEmpty ? l.sharePhoneNobody : null,
+      actionLabel: l.sharePhoneButton,
+      actionIcon: Icons.phone_locked_outlined,
+      actionKey: const ValueKey('share-with-phone'),
+      // Off until someone is picked.
+      onShare: chosen == null
+          ? null
+          : (ctx) async {
+              final card = jsonEncode(medicalIdCard(ctx, chosen, nowUtc));
+              Navigator.of(ctx).pop(card);
+            },
+      children: [
+        ZtPickOne<String>(
+          heading: l.sharePhoneWho,
+          value: chosen?.spaceId,
+          onChanged: (v) => setState(() => _picked = v),
+          options: [
+            for (final c in people)
+              ZtPickOption(
+                key: ValueKey('person-${c.spaceId}'),
+                value: c.spaceId,
+                leading: ChildAvatar(c.child),
+                title: c.child.name,
+                subtitle: medicalIdSummary(context, c.medicalId),
+              ),
+          ],
+        ),
+        if (chosen != null && chosen.medicalId.isEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(top: 8),
+            child: Text(
+              l.sharePhoneEmptyHint,
+              style: theme.textTheme.bodySmall,
             ),
+          ),
+      ],
     );
   }
 }
