@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zt_keyboard_pick/zt_keyboard_pick.dart';
 
 import '../data/meds_data.dart';
 import '../model/models.dart';
@@ -91,120 +92,75 @@ String medicineList(BuildContext context, ChildData c, DateTime nowUtc) => [
     ),
 ].join('\n');
 
+/// ZT Keyboard's "Insert from ZT apps" key opened Meds. Called once the
+/// vault is unlocked and the notice accepted: when this screen was opened
+/// for a pick (the Android side, `ZtKeyboardPick.onCreate` in MainActivity,
+/// already checked that the asking app is signed with this app's own key),
+/// opens [MedsPickPage] and hands back the one text the user tapped, or
+/// nothing when they go back. Returns whether there was a pick.
+Future<bool> takeMedsKeyboardPick(BuildContext context, {DateTime? now}) =>
+    ztTakeKeyboardPick(context, (_) => MedsPickPage(now: now));
+
+/// The rows of the pick page: a section per person with medicines running
+/// today (their name as its title), with the whole medicine list first and
+/// then each running medicine, whose tap opens a sheet of what to type of
+/// it ([treatmentValues]; one value is typed at once).
+List<ZtPickSection> medsPickSections(
+  BuildContext context,
+  List<ChildData> children,
+  DateTime nowUtc,
+) {
+  final l = context.l;
+  return [
+    for (final c in children)
+      if (running(c, nowUtc) case final treatments when treatments.isNotEmpty)
+        ZtPickSection(
+          title: c.child.name,
+          entries: [
+            ZtPickEntry(
+              title: l.insertMedList,
+              leading: const Icon(Icons.list_alt),
+              subtitle: medicineList(context, c, nowUtc),
+              text: medicineList(context, c, nowUtc),
+            ),
+            for (final t in treatments)
+              ZtPickEntry(
+                title: medicineWithDose(context, t.medication),
+                leading: const Icon(Icons.medication_outlined),
+                subtitle: scheduleText(context, t),
+                choices: [
+                  for (final v in treatmentValues(context, c, t))
+                    ZtPickEntry.value(v.text, label: v.label, icon: v.icon),
+                ],
+              ),
+          ],
+        ),
+  ];
+}
+
 /// Opened by ZT Keyboard's "Insert from ZT apps" key, once the vault is
 /// unlocked: the user taps a medicine and then what to type of it, or a
-/// person's whole medicine list. Pops with that text, or with nothing when
+/// person's whole medicine list. The shared pick page (`ZtPickPage`) with
+/// Meds' own medicines and words; pops with that text, or with nothing when
 /// the user goes back. Only the tapped text leaves the app.
-class PickForKeyboardPage extends ConsumerStatefulWidget {
-  const PickForKeyboardPage({super.key, this.now});
+class MedsPickPage extends ConsumerWidget {
+  const MedsPickPage({super.key, this.now});
 
   /// For tests; the current time otherwise.
   final DateTime? now;
 
   @override
-  ConsumerState<PickForKeyboardPage> createState() =>
-      _PickForKeyboardPageState();
-}
-
-class _PickForKeyboardPageState extends ConsumerState<PickForKeyboardPage> {
-  void _send(String text) => Navigator.of(context).pop(text);
-
-  Future<void> _choose(List<PickValue> values) async {
-    if (values.isEmpty) return;
-    if (values.length == 1) return _send(values.single.text);
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(sheet).size.height * 0.7,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              for (final v in values)
-                ListTile(
-                  leading: Icon(v.icon),
-                  title: Text(
-                    v.text,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(v.label),
-                  onTap: () => Navigator.of(sheet).pop(v.text),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked != null && mounted) _send(picked);
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l;
-    final nowUtc = (widget.now ?? DateTime.now()).toUtc();
+    final nowUtc = (now ?? DateTime.now()).toUtc();
     final family = ref.watch(familyProvider);
     final children = family.value?.children ?? const <ChildData>[];
-    final withMeds = [
-      for (final c in children)
-        if (running(c, nowUtc).isNotEmpty) c,
-    ];
-    return Scaffold(
-      appBar: AppBar(title: Text(l.insertIntoKeyboard)),
-      body: family.isLoading && children.isEmpty
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 4),
-                  child: Text(l.insertPickMedHint),
-                ),
-                if (withMeds.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        l.insertNoMedicines,
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ),
-                for (final c in withMeds) ...[
-                  ListTile(
-                    title: Text(
-                      c.child.name,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.list_alt),
-                    title: Text(l.insertMedList),
-                    subtitle: Text(
-                      medicineList(context, c, nowUtc),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onTap: () => _send(medicineList(context, c, nowUtc)),
-                  ),
-                  for (final t in running(c, nowUtc))
-                    ListTile(
-                      leading: const Icon(Icons.medication_outlined),
-                      title: Text(medicineWithDose(context, t.medication)),
-                      subtitle: Text(
-                        scheduleText(context, t),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: () => _choose(treatmentValues(context, c, t)),
-                    ),
-                  const Divider(),
-                ],
-              ],
-            ),
+    return ZtPickPage(
+      title: l.insertIntoKeyboard,
+      hint: l.insertPickMedHint,
+      loading: family.isLoading && children.isEmpty,
+      emptyText: (_) => l.insertNoMedicines,
+      sections: (_) => medsPickSections(context, children, nowUtc),
     );
   }
 }
